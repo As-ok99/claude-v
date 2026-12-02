@@ -21,9 +21,7 @@
 #   .platforms["linux-arm64"] : binary, checksum, size
 # The expected hash and size are read at run time from
 # .platforms["linux-arm64"].checksum and .platforms["linux-arm64"].size.
-# They are never hardcoded here.
-#
-# POSIX sh only. No network content is ever piped into a shell.
+# They are never hardcoded here. POSIX sh only; nothing is piped to a shell.
 
 set -eu
 
@@ -73,9 +71,14 @@ printf 'Install path   : %s\n' "$BIN_PATH"
 printf 'Launcher       : %s\n' "$LAUNCHER"
 
 step 1 "Installing packages"
-pkg install -y curl git jq gnupg glibc-repo glibc-runner patchelf-glibc </dev/null \
+pkg install -y curl git jq gnupg glibc-repo </dev/null \
   || die "pkg install failed; check network access to the Termux mirrors"
-for t in curl git jq gpg sha256sum; do
+# glibc-repo must be installed and its index fetched before the glibc packages
+# resolve; apt cannot do both in one transaction.
+pkg update -y </dev/null || die "pkg update failed; check network access to the Termux mirrors"
+pkg install -y glibc-runner patchelf-glibc </dev/null \
+  || die "glibc-runner or patchelf-glibc unavailable; check the glibc-repo package"
+for t in curl git jq gpg sha256sum glibc-runner; do
   command -v "$t" >/dev/null 2>&1 || die "Required tool missing after install: $t"
 done
 ok "curl, git, jq, gpg and sha256sum are available"
@@ -85,7 +88,6 @@ if command -v npm >/dev/null 2>&1; then
   if npm ls -g --depth=0 2>/dev/null | grep -q '@anthropic-ai/claude-code'; then
     npm uninstall -g @anthropic-ai/claude-code </dev/null >/dev/null 2>&1 \
       || warn "npm could not remove @anthropic-ai/claude-code; continuing"
-    ok "npm cleanup attempted"
   else
     ok "deprecated npm package not installed"
   fi
@@ -111,7 +113,6 @@ rm -rf "$SRC_DIR"
 git clone --depth=1 --branch "$TAG" \
   https://github.com/anthropics/claude-code.git "$SRC_DIR" </dev/null \
   || die "git clone failed for tag $TAG"
-ok "cloned into $SRC_DIR"
 
 step 5 "Checking the upstream release path marker"
 grep -q 'https://claude.ai/install.sh' "$SRC_DIR/README.md" \
@@ -152,12 +153,12 @@ step 7 "Downloading the $PLATFORM binary"
 AVAIL=$(df -Pk "$HOME" 2>/dev/null | awk 'NR==2 {printf "%d", $4/1024}' || true)
 case "$AVAIL" in
   '' | *[!0-9]*)
-    warn "free space on \$HOME could not be determined; continuing"
+    warn "free space on $HOME could not be determined; continuing"
     ;;
   *)
     [ "$AVAIL" -ge "$MIN_FREE" ] \
-      || die "Only ${AVAIL} MB free on \$HOME, need at least ${MIN_FREE} MB"
-    ok "${AVAIL} MB free on \$HOME"
+      || die "Only ${AVAIL} MB free on $HOME, need at least ${MIN_FREE} MB"
+    ok "${AVAIL} MB free on $HOME"
     ;;
 esac
 curl -fL "$BIN_URL" -o "$WORK_DIR/claude" || die "Download failed: $BIN_URL"
@@ -208,8 +209,13 @@ if [ -r /system/etc/resolv.conf ]; then
   if [ -e "$RESOLV" ]; then
     cp -p "$RESOLV" "$RESOLV.bak.$(date +%Y%m%d%H%M%S)" || warn "could not back up $RESOLV"
   fi
-  cp /system/etc/resolv.conf "$RESOLV" || warn "could not copy resolv.conf to $RESOLV"
-  ok "wrote $RESOLV"
+  if cp /system/etc/resolv.conf "$RESOLV"; then
+    # The resolver path usually belongs to a glibc package, so record ownership.
+    : > "$RESOLV.termux-claude-v"
+    ok "wrote $RESOLV"
+  else
+    warn "could not copy resolv.conf to $RESOLV"
+  fi
 else
   warn "/system/etc/resolv.conf is not readable; leaving DNS configuration alone"
 fi
@@ -236,7 +242,6 @@ if [ -f "$SETTINGS" ]; then
   ok "DISABLE_AUTOUPDATER merged into the existing settings"
 else
   printf '%s\n' '{' '  "env": {' '    "DISABLE_AUTOUPDATER": "1"' '  }' '}' > "$SETTINGS"
-  ok "created $SETTINGS"
 fi
 
 step 14 "Checking the installed command"

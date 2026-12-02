@@ -62,8 +62,13 @@ remove_file "$LAUNCHER"
 remove_backups "$LAUNCHER.bak.*"
 
 step 3 "Removing the glibc resolver copy"
-remove_file "$RESOLV"
-remove_backups "$RESOLV.bak.*"
+if [ -e "$RESOLV.termux-claude-v" ]; then
+  remove_file "$RESOLV"
+  remove_backups "$RESOLV.bak.*"
+  remove_file "$RESOLV.termux-claude-v"
+else
+  ok "resolver file was not written by the installer; left in place"
+fi
 
 step 4 "Removing the cache and clone directory"
 if [ -d "$CACHE_DIR" ]; then

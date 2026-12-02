@@ -99,11 +99,14 @@ Path    : /data/data/com.termux/files/usr/bin/claude
 - `$HOME/.local/lib/claude-v/claude.pre-patch` - the verified artifact before patching.
 - `$PREFIX/bin/claude` - the launcher, which runs the binary through `glibc-runner`.
 - `$PREFIX/glibc/etc/resolv.conf` - DNS configuration copied from `/system/etc/resolv.conf`.
+- `$PREFIX/glibc/etc/resolv.conf.termux-claude-v` - marker showing that copy came from this installer.
 - `$HOME/.claude/settings.json` - settings with `DISABLE_AUTOUPDATER` merged in.
 - `$HOME/.cache/claude-v` - clone and work directory, removed on exit.
 
 Backups made by the installer use a `.bak.<timestamp>` suffix next to the file
-they replace.
+they replace. If `/system/etc/resolv.conf` is not readable, as on many recent
+Android releases, step 11 warns and leaves the existing glibc resolver
+configuration untouched instead of failing the install.
 
 ## Verify installation
 
@@ -114,14 +117,15 @@ sha256sum "$HOME/.local/lib/claude-v/claude.pre-patch"
 ```
 
 ```text
-2.1.220
--rwxr-xr-x 1 u0_a000 u0_a000 271825824 claude
--rwxr-xr-x 1 u0_a000 u0_a000 271825824 claude.pre-patch
+2.1.220 (Claude Code)
+-rwxr-xr-x. 1 u0_a000 u0_a000 271956896 claude
+-rwxr-xr-x. 1 u0_a000 u0_a000 271825824 claude.pre-patch
 159e4a51d796f3bf14677577100f7efb845611b1ceaf0c30cbd8d4650d942185  /data/data/com.termux/files/home/.local/lib/claude-v/claude.pre-patch
 ```
 
-The checksum belongs to `claude.pre-patch`. The installed `claude` has a
-different hash by design, because the interpreter was rewritten.
+The checksum belongs to `claude.pre-patch`, which is exactly the artifact the
+manifest describes. The installed `claude` has a different hash and a slightly
+larger size by design, because the interpreter was rewritten.
 
 ## Troubleshooting
 
@@ -159,9 +163,10 @@ sh ./uninstall-claude-v.sh
 ```
 
 The uninstaller never prompts, so `FORCE=1` has no effect. It removes the
-binary, the `.pre-patch` copy, the launcher, their backups, the glibc resolver
-copy and the cache directory. It never removes `$PREFIX` and never touches
-other binaries in `$PREFIX/bin`.
+binary, the `.pre-patch` copy, the launcher, their backups and the cache
+directory. The glibc resolver copy is removed only when this installer wrote it
+and left its marker; a resolver file owned by a glibc package is left alone. It
+never removes `$PREFIX` and never touches other binaries in `$PREFIX/bin`.
 
 ## Remove user data
 
