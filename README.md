@@ -13,7 +13,16 @@ seccomp-trapped syscall and exits.
 
 ## Install
 
-One-shot, from a clean Termux:
+Primary form. No clone, no `git` needed: download the script to a file, read it
+if you want, then run it.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/As-ok99/claude-v/main/install-claude-v.sh -o "$HOME/install-claude-v.sh"
+sh "$HOME/install-claude-v.sh"
+```
+
+Alternative: clone the whole repository, which also gives you the README,
+LICENSE, uninstaller and git history.
 
 ```sh
 pkg install -y git && git clone --depth=1 https://github.com/As-ok99/claude-v.git "$HOME/claude-v" && sh "$HOME/claude-v/install-claude-v.sh"
@@ -25,8 +34,8 @@ Or run the script from an existing checkout:
 sh ./install-claude-v.sh
 ```
 
-`curl ... | sh` is intentionally not supported. The point of this installer is
-that you can read it before it runs, and piping a remote response into a shell
+`curl ... | sh` is intentionally not supported. Downloading the file first keeps
+it readable before it runs; piping a remote response straight into a shell
 removes that option.
 
 ## Version status
@@ -152,11 +161,14 @@ larger size by design, because the interpreter was rewritten.
 
 ## Uninstall
 
+Without a checkout:
+
 ```sh
-sh "$HOME/claude-v/uninstall-claude-v.sh"
+curl -fsSL https://raw.githubusercontent.com/As-ok99/claude-v/main/uninstall-claude-v.sh -o "$HOME/uninstall-claude-v.sh"
+sh "$HOME/uninstall-claude-v.sh"
 ```
 
-From inside the checkout:
+From a checkout:
 
 ```sh
 sh ./uninstall-claude-v.sh
@@ -171,7 +183,13 @@ never removes `$PREFIX` and never touches other binaries in `$PREFIX/bin`.
 ## Remove user data
 
 ```sh
-REMOVE_USER_DATA=1 sh "$HOME/claude-v/uninstall-claude-v.sh"
+REMOVE_USER_DATA=1 sh "$HOME/uninstall-claude-v.sh"
+```
+
+From a checkout:
+
+```sh
+REMOVE_USER_DATA=1 sh ./uninstall-claude-v.sh
 ```
 
 By default `$HOME/.claude` is preserved, including `settings.json` and any
