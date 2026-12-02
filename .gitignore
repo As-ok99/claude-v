@@ -1,0 +1,8 @@
+.env
+*.key
+*.pem
+id_*
+.ssh/
+*.bak.*
+*.log
+tmp/
