@@ -202,6 +202,19 @@ and writes a `glibc-runner` launcher, keeping the verified file as
 `claude.pre-patch`. Nothing is rebuilt from source and no upstream file is
 modified.
 
+## Credits
+
+Credit for the original Termux approach goes to
+[dextune/claude-code-termux](https://github.com/dextune/claude-code-termux),
+which installs Claude Code on Termux aarch64 from the same signed release path
+and documents the runtime compatibility work. This repository is a separate
+implementation of that idea.
+
+That URL was given to the LobeHub agent at
+https://lobehub.com/agent/agt_TmlVfYBtRK9E, which wrote this repository's
+`AGENTS.md`. The repository was then created on Termux with Opencode 2 running
+DeepSeek V4.1 Flash Free.
+
 ## Disclaimer
 
 This project is not affiliated with or endorsed by Anthropic; Claude Code is
