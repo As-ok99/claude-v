@@ -6,3 +6,4 @@ id_*
 *.bak.*
 *.log
 tmp/
+.claude/

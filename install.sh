@@ -1,12 +1,12 @@
 #!/data/data/com.termux/files/usr/bin/sh
-# install-claude-v.sh - install Claude Code for Termux (aarch64)
+# install.sh - install Claude Code for Termux (aarch64)
 #
 # Installs Claude Code from Anthropic's official release path, verifies the
 # download against the signed release manifest, then applies the compatibility
 # patches needed to run it on Termux aarch64.
 #
 # Usage:
-#   sh install-claude-v.sh
+#   sh install.sh
 #
 # Environment overrides:
 #   VERSION          release version (default below)
@@ -15,6 +15,13 @@
 #   CC_BIN_DIR       directory of the launcher   (default $PREFIX/bin)
 #   CC_MIN_FREE_MB   minimum free space in MB    (default 400)
 #   CC_RELEASES      release base URL
+#   CC_SHIM_URL      shim source URL, used only when this script is run
+#                    without the assets/ directory next to it
+#
+# Android traps pidfd_open through seccomp. The binary receives SIGSYS and
+# dies with "Bad system call", so the installer builds a small LD_PRELOAD
+# shim from assets/shim-v.c and the launcher loads it before the glibc loader
+# starts the binary.
 #
 # Manifest JSON keys observed on the live document - do not guess these:
 #   top level                 : buildDate, commit, platforms, sdkCompat, version
@@ -44,11 +51,15 @@ LAUNCHER="${CC_BIN_DIR:-$PREFIX/bin}/claude"
 INTERP="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
 MIN_FREE="${CC_MIN_FREE_MB:-400}"
 SETTINGS="$HOME/.claude/settings.json"
+SHIM_SO="$LIB_DIR/shim-v.so"
+SHIM_URL="${CC_SHIM_URL:-https://raw.githubusercontent.com/As-ok99/claude-v/main/assets/shim-v.c}"
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd) || SCRIPT_DIR=""
+SHIM_SRC="$SCRIPT_DIR/assets/shim-v.c"
 
 GNUPGHOME="$WORK_DIR/gnupg"
 export GNUPGHOME
 
-TOTAL=14
+TOTAL=15
 
 step() { printf '\n[%02d/%02d] %s\n' "$1" "$TOTAL" "$2"; }
 ok() { printf '        ok: %s\n' "$1"; }
@@ -69,19 +80,20 @@ printf 'Target version : %s\n' "$VERSION"
 printf 'Platform       : %s\n' "$PLATFORM"
 printf 'Install path   : %s\n' "$BIN_PATH"
 printf 'Launcher       : %s\n' "$LAUNCHER"
+printf 'Syscall shim   : %s\n' "$SHIM_SO"
 
 step 1 "Installing packages"
-pkg install -y curl git jq gnupg glibc-repo </dev/null \
+pkg install -y curl git jq gnupg glibc-repo clang </dev/null \
   || die "pkg install failed; check network access to the Termux mirrors"
 # glibc-repo must be installed and its index fetched before the glibc packages
 # resolve; apt cannot do both in one transaction.
 pkg update -y </dev/null || die "pkg update failed; check network access to the Termux mirrors"
 pkg install -y glibc-runner patchelf-glibc </dev/null \
   || die "glibc-runner or patchelf-glibc unavailable; check the glibc-repo package"
-for t in curl git jq gpg sha256sum glibc-runner; do
+for t in curl git jq gpg sha256sum glibc-runner clang; do
   command -v "$t" >/dev/null 2>&1 || die "Required tool missing after install: $t"
 done
-ok "curl, git, jq, gpg and sha256sum are available"
+ok "curl, git, jq, gpg, sha256sum and clang are available"
 
 step 2 "Removing the deprecated npm package if present"
 if command -v npm >/dev/null 2>&1; then
@@ -201,38 +213,54 @@ fi
 [ -e "$INTERP" ] || warn "interpreter not found at $INTERP; the launcher will not start"
 ok "interpreter set to $INTERP"
 
-step 11 "Providing DNS configuration for glibc"
+step 11 "Checking the glibc resolver configuration"
 GLIBC_ETC="$PREFIX/glibc/etc"
 RESOLV="$GLIBC_ETC/resolv.conf"
 mkdir -p "$GLIBC_ETC"
-if [ -r /system/etc/resolv.conf ]; then
-  if [ -e "$RESOLV" ]; then
-    cp -p "$RESOLV" "$RESOLV.bak.$(date +%Y%m%d%H%M%S)" || warn "could not back up $RESOLV"
-  fi
-  if cp /system/etc/resolv.conf "$RESOLV"; then
-    # The resolver path usually belongs to a glibc package, so record ownership.
-    : > "$RESOLV.termux-claude-v"
-    ok "wrote $RESOLV"
+if [ -r "$RESOLV" ]; then
+  ok "glibc reads its resolver configuration from $RESOLV"
+elif [ -e "$RESOLV" ] || [ -L "$RESOLV" ]; then
+  warn "$RESOLV exists but is not readable; leaving it alone"
+elif [ -r "$PREFIX/etc/resolv.conf" ]; then
+  if ln -s "$PREFIX/etc/resolv.conf" "$RESOLV"; then
+    ok "linked $RESOLV to $PREFIX/etc/resolv.conf"
   else
-    warn "could not copy resolv.conf to $RESOLV"
+    warn "could not link $RESOLV; DNS may fail"
   fi
 else
-  warn "/system/etc/resolv.conf is not readable; leaving DNS configuration alone"
+  warn "no resolver configuration found; DNS may fail"
 fi
 
-step 12 "Writing the launcher $LAUNCHER"
+step 12 "Building the seccomp syscall shim"
+if [ ! -f "$SHIM_SRC" ]; then
+  SHIM_SRC="$WORK_DIR/shim.c"
+  curl -fsSL "$SHIM_URL" -o "$SHIM_SRC" \
+    || die "Could not fetch the shim source from $SHIM_URL"
+  ok "downloaded the shim source for a standalone install"
+fi
+clang -nostdlib -fPIC -shared -O2 -o "$SHIM_SO" "$SHIM_SRC" \
+  || die "clang could not build $SHIM_SO"
+[ -s "$SHIM_SO" ] || die "clang produced an empty $SHIM_SO"
+ok "built $SHIM_SO"
+
+step 13 "Writing the launcher $LAUNCHER"
 mkdir -p "${LAUNCHER%/*}"
 if [ -e "$LAUNCHER" ]; then
   cp -p "$LAUNCHER" "$LAUNCHER.bak.$(date +%Y%m%d%H%M%S)" || die "Could not back up $LAUNCHER"
 fi
 cat > "$LAUNCHER" <<EOF
 #!/data/data/com.termux/files/usr/bin/sh
-exec glibc-runner "$BIN_PATH" "\$@"
+# glibc-runner unsets LD_PRELOAD, so call the glibc loader directly.
+unset LD_PRELOAD
+unset LD_LIBRARY_PATH
+export TMPDIR="\${TMPDIR:-$PREFIX/tmp}"
+export LD_PRELOAD="$SHIM_SO"
+exec "$INTERP" "$BIN_PATH" "\$@"
 EOF
 chmod 755 "$LAUNCHER"
 ok "launcher written"
 
-step 13 "Disabling auto-update for the patched install"
+step 14 "Disabling auto-update for the patched install"
 mkdir -p "$HOME/.claude"
 if [ -f "$SETTINGS" ]; then
   cp -p "$SETTINGS" "$SETTINGS.bak.$(date +%Y%m%d%H%M%S)" || die "Could not back up $SETTINGS"
@@ -244,9 +272,25 @@ else
   printf '%s\n' '{' '  "env": {' '    "DISABLE_AUTOUPDATER": "1"' '  }' '}' > "$SETTINGS"
 fi
 
-step 14 "Checking the installed command"
-command -v claude >/dev/null 2>&1 || die "claude is not on PATH; check ${LAUNCHER%/*}"
-VER_OUT=$("$LAUNCHER" --version 2>&1) || die "claude --version failed: $VER_OUT"
+step 15 "Checking the installed command"
+FOUND=$(command -v claude 2>/dev/null || true)
+if [ -n "$FOUND" ] && [ "$FOUND" != "$LAUNCHER" ] && [ -L "$FOUND" ]; then
+  TARGET=$(readlink "$FOUND")
+  case "$TARGET" in
+    "$HOME/.local/share/claude/versions/"*)
+      NATIVE_BAK="$FOUND.bak.$(date +%Y%m%d%H%M%S)"
+      mv "$FOUND" "$NATIVE_BAK" || die "Could not move $FOUND to $NATIVE_BAK"
+      ok "moved the self-updated native launcher to $NATIVE_BAK"
+      FOUND=$(command -v claude 2>/dev/null || true)
+      ;;
+    *)
+      warn "$FOUND is a symlink to $TARGET and shadows $LAUNCHER"
+      ;;
+  esac
+fi
+[ "$FOUND" = "$LAUNCHER" ] \
+  || die "claude resolves to ${FOUND:-nothing}, not $LAUNCHER; adjust PATH and re-run"
+VER_OUT=$("$FOUND" --version 2>&1) || die "claude --version failed: $VER_OUT"
 case "$VER_OUT" in
   *"$VERSION"*) ok "claude reports version $VERSION" ;;
   *) die "claude --version returned: $VER_OUT" ;;
