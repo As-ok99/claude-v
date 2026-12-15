@@ -58,6 +58,11 @@ The size and hash above are what the signed manifest publishes for this
 version. The installer reads both from the manifest at run time and does not
 hardcode them, so a version bump does not need a script change.
 
+Local checks re-run on 2026-12-15: `sh -n` passes for both scripts, the shim
+compiles cleanly with `clang -nostdlib -fPIC -shared -O2`, and
+`git status --porcelain` is clean. This device runs with `Seccomp: 2`, so the
+shim remains required. The full installer was not re-run on this date.
+
 ## What this installer does
 
 1. Installs `curl`, `git`, `jq`, `gnupg`, `glibc-repo`, `glibc-runner`, `patchelf-glibc` and `clang`.

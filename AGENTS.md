@@ -27,6 +27,7 @@ commands, and the traps that were confirmed in a live shell. Keep them in sync.
 5. `.gitignore`
 6. `LICENSE` (MIT)
 7. `AGENTS.md` (this file; editable, unlike the first draft of this spec)
+8. `WORKLOG.md` (work log; governed by HARD RULE 17)
 
 No other files. No `INSTALLATION_DETAILS.md`, no `.github/`, no banners, no
 badges, no extra scripts.
@@ -59,6 +60,12 @@ badges, no extra scripts.
 15. Do not copy `/system/etc/resolv.conf`. It does not exist on this device and
     glibc does not read it (N17).
 16. Do not call `glibc-runner` from the launcher. It unsets `LD_PRELOAD` (N15).
+17. Every session that reviews or edits this project MUST read `WORKLOG.md`
+    first and MUST append a new entry at the end of the session. Each entry has
+    five fields in this order: 1. วันที่, 2. สถานะโปรเจ็ค, 3. งานที่ทำ,
+    4. สิ่งที่เปลี่ยนแปลง, 5. อื่นๆ. Field 1 must include the date and the
+    approximate work-time span. Append only — never edit or delete old
+    entries. Record only what was actually tested and observed.
 
 ## GROUND TRUTH (verified live — use verbatim)
 
@@ -242,6 +249,8 @@ check and then fails at run time.
 ---
 
 ## PHASE 0 — PREFLIGHT (read-only)
+0. Read `WORKLOG.md` (HARD RULE 17). Note the latest entry's project status
+   before touching anything.
 1. `gh auth status` → must report `Logged in to github.com account As-ok99` and
    a scope containing `repo`. Different account → STOP. Missing `repo` scope →
    STOP and tell the user to add it themselves (never `gh auth refresh`).
@@ -256,7 +265,8 @@ check and then fails at run time.
 6. `git config --get-all credential.https://github.com.helper` → must contain
    `gh auth git-credential`. Else STOP.
 7. `ls -A` → expected: `README.md`, `install.sh`, `uninstall.sh`, `assets/`,
-   `.gitignore`, `LICENSE`, `AGENTS.md`. Unexpected files → list them and STOP.
+   `.gitignore`, `LICENSE`, `AGENTS.md`, `WORKLOG.md`. Unexpected files →
+   list them and STOP.
 8. `gh api "repos/anthropics/claude-code/git/ref/tags/v2.1.220" --jq .ref` →
    PASS only if it prints `refs/tags/v2.1.220`. Fail → set version and tag to
    `TBD` and continue (never substitute a guess).
@@ -547,8 +557,10 @@ git push origin main
 - Do not force-push.
 
 ## PHASE 5 — REPORT
-Table: repo URL, default branch, commit SHA, each file with line count,
-visibility, `## Open items`. Then:
+First append the session entry to `WORKLOG.md` (HARD RULE 17), including the
+commit SHA produced in PHASE 4. Then print the table: repo URL, default
+branch, commit SHA, each file with line count, visibility, `## Open items`.
+Then:
 ```sh
 gh repo view "As-ok99/claude-v" --json url,visibility,defaultBranchRef,owner --jq .
 ```
